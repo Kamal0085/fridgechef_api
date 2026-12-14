@@ -1,59 +1,98 @@
-@base = http://127.0.0.1:8000
+@base = http://127.0.0.1:8000/api/v1
+# 1. Run "Register" (or "Login"), copy data.accessToken into @token below.
+@token = paste-access-token-here
+@adminToken = paste-admin-token-here
 
-GET {{base}}/api/v1/greeting
+GET {{base}}/greeting
 
-###
-GET {{base}}/api/v1/ingredients
-Authorization: Bearer user-a-token
-
-###
-GET {{base}}/api/v1/ingredients/ingredient_1
-Authorization: Bearer user-a-token
-
-###
-POST {{base}}/api/v1/ingredients
-Authorization: Bearer user-a-token
+### Register
+POST {{base}}/auth/register
 Content-Type: application/json
 
-{"name":"Potatoes","quantity":5,"expiryDate":"2026-12-15"}
+{"email":"kamal@test.com","password":"password123"}
 
-###
-PUT {{base}}/api/v1/ingredients/ingredient_1
-Authorization: Bearer user-a-token
+### Login
+POST {{base}}/auth/login
 Content-Type: application/json
 
-{"name":"Tomatoes","quantity":7,"expiryDate":"2026-12-12"}
+{"email":"kamal@test.com","password":"password123"}
 
-###
-DELETE {{base}}/api/v1/ingredients/ingredient_2
-Authorization: Bearer user-a-token
+### Admin login
+POST {{base}}/auth/login
+Content-Type: application/json
 
-###
-GET {{base}}/api/v1/ingredients/ingredient_3
-Authorization: Bearer user-a-token
+{"email":"admin@fridgechef.app","password":"Admin12345"}
 
-###
-GET {{base}}/api/v1/ingredients/ingredient_3
-Authorization: Bearer admin-token
+### List my ingredients
+GET {{base}}/ingredients
+Authorization: Bearer {{token}}
 
-###
-GET {{base}}/api/v1/ingredients
+### Add an ingredient
+POST {{base}}/ingredients
+Authorization: Bearer {{token}}
+Content-Type: application/json
 
-###
-GET {{base}}/api/v1/ingredients
-Authorization: Bearer wrong-token
+{"name":"Eggs","quantity":6,"expiryDate":"2026-12-28"}
 
-###
-GET {{base}}/api/v1/ingredients/ingredient_999
-Authorization: Bearer admin-token
+### Update an ingredient
+PUT {{base}}/ingredients/ingredient_1
+Authorization: Bearer {{token}}
+Content-Type: application/json
 
-###
-POST {{base}}/api/v1/ingredients
-Authorization: Bearer user-b-token
+{"name":"Eggs","quantity":4,"expiryDate":"2026-12-28"}
+
+### Validation error (400)
+POST {{base}}/ingredients
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"name":"A","quantity":-1,"expiryDate":"bad"}
 
-###
-PATCH {{base}}/api/v1/ingredients
-Authorization: Bearer admin-token
+### No token (401)
+GET {{base}}/ingredients
+
+### Not found (404)
+GET {{base}}/ingredients/ingredient_999
+Authorization: Bearer {{token}}
+
+### AI recipe suggestions
+POST {{base}}/recipes/suggestions
+Authorization: Bearer {{token}}
+
+### Add recipe 1 to Monday
+POST {{base}}/meal-plan
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"recipeId":1,"day":0}
+
+### Meal plan
+GET {{base}}/meal-plan
+Authorization: Bearer {{token}}
+
+### Shopping list
+GET {{base}}/shopping-list
+Authorization: Bearer {{token}}
+
+### Admin: users (403 with a normal user token)
+GET {{base}}/admin/users
+Authorization: Bearer {{adminToken}}
+
+### Admin: metrics
+GET {{base}}/admin/metrics
+Authorization: Bearer {{adminToken}}
+
+### Admin: simulate AI outage
+POST {{base}}/admin/ai-outage
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"on":true}
+
+### Admin: check alerts now
+POST {{base}}/admin/alerts/check
+Authorization: Bearer {{adminToken}}
+
+### Method not allowed (405)
+PATCH {{base}}/ingredients
+Authorization: Bearer {{token}}
