@@ -55,8 +55,110 @@ function AuthPage({ onAuth, notify }) {
   )
 }
 
+// ---------- UC6: add ingredients from a photo ----------
+// Shrinks the photo in the browser (max 1280 px, JPEG) so uploads stay small and fast.
+function photoToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      const scale = Math.min(1, 1280 / Math.max(img.width, img.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale)
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+      URL.revokeObjectURL(img.src)
+      resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.85) })
+    }
+    img.onerror = () => reject(new Error('Could not open this image. Please use a JPG or PNG photo.'))
+    img.src = URL.createObjectURL(file)
+  })
+}
+
+function PhotoScan({ token, notify, onAdded, onFindRecipes }) {
+  const [preview, setPreview] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [found, setFound] = useState(null)       // [{name, quantity, keep}]
+  const [note, setNote] = useState(null)
+  const [expiryDate, setExpiryDate] = useState(inAWeek())
+  const [added, setAdded] = useState(0)
+
+  async function pick(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setFound(null); setNote(null); setAdded(0); setBusy(true)
+    try {
+      const { dataUrl } = await photoToBase64(file)
+      setPreview(dataUrl)
+      const d = await api('/ingredients/scan', { method: 'POST', token, body: { image: dataUrl.split(',')[1], mimeType: 'image/jpeg' } })
+      if (!d.usedAi) setNote(d.fallbackReason)
+      else if (d.ingredients.length === 0) setNote('No food found in this photo. Try a clearer photo, or add items by hand.')
+      setFound(d.ingredients.map(i => ({ ...i, keep: true })))
+    } catch (err) { notify(err.message, 'error') } finally { setBusy(false) }
+  }
+
+  function edit(k, field, value) { setFound(found.map((f, j) => j === k ? { ...f, [field]: value } : f)) }
+
+  async function save() {
+    let ok = 0; const skipped = []
+    for (const f of found.filter(f => f.keep)) {
+      try {
+        await api('/ingredients', { method: 'POST', token, body: { name: f.name.trim(), quantity: Number(f.quantity), expiryDate } })
+        ok++
+      } catch (err) { skipped.push(`${f.name} (${err.message})`) }
+    }
+    setAdded(ok); setFound(null); onAdded()
+    notify(skipped.length ? `Added ${ok}. Skipped: ${skipped.join('; ')}` : `Added ${ok} ingredient(s) to your pantry`, skipped.length ? 'error' : 'ok')
+  }
+
+  const kept = found?.filter(f => f.keep).length || 0
+  return (
+    <Card className="md:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">📷 Add from a photo</h2>
+          <p className="text-sm text-stone-500">Take or upload a photo of your fridge or groceries. AI lists the ingredients, you check them, then we add them.</p>
+        </div>
+        <label className={`${primary} cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          {busy ? 'Reading photo…' : 'Upload photo'}
+          <input type="file" accept="image/*" capture="environment" className="hidden" onChange={pick} />
+        </label>
+      </div>
+      {(preview || note || found || added > 0) && (
+        <div className="mt-4 grid gap-4 md:grid-cols-[200px_1fr]">
+          {preview && <img src={preview} alt="Uploaded ingredients" className="max-h-48 w-full rounded-xl object-cover" />}
+          <div className="space-y-3">
+            {note && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">⚠️ {note}</div>}
+            {found && found.length > 0 && <>
+              <p className="text-sm font-medium">AI found {found.length} ingredient(s). Untick or fix anything that's wrong:</p>
+              <ul className="space-y-1">{found.map((f, k) => (
+                <li key={k} className="flex items-center gap-2">
+                  <input type="checkbox" className="accent-emerald-600" checked={f.keep} onChange={e => edit(k, 'keep', e.target.checked)} />
+                  <input className={`${input} flex-1 py-1`} value={f.name} onChange={e => edit(k, 'name', e.target.value)} />
+                  <input className={`${input} w-20 py-1`} type="number" step="any" value={f.quantity} onChange={e => edit(k, 'quantity', e.target.value)} />
+                </li>))}
+              </ul>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="text-sm text-stone-500">Expiry date for these
+                  <input className={`${input} mt-1 block py-1`} type="date" value={expiryDate} onChange={e => setExpiryDate(e.target.value)} />
+                </label>
+                <button className={primary} disabled={!kept} onClick={save}>Add {kept} to pantry</button>
+              </div>
+            </>}
+            {added > 0 && (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                ✓ {added} ingredient(s) added to your pantry.
+                <button className={`${primary} py-1`} onClick={onFindRecipes}>🍳 See what I can cook</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 // ---------- UC2: pantry ----------
-function Pantry({ token, notify }) {
+function Pantry({ token, notify, onFindRecipes }) {
   const [items, setItems] = useState([])
   const [form, setForm] = useState({ name: '', quantity: 1, expiryDate: inAWeek() })
   const load = useCallback(() => api('/ingredients', { token }).then(setItems).catch(e => notify(e.message, 'error')), [token, notify])
@@ -83,6 +185,7 @@ function Pantry({ token, notify }) {
 
   return (
     <div className="grid gap-6 md:grid-cols-[320px_1fr]">
+      <PhotoScan token={token} notify={notify} onAdded={load} onFindRecipes={onFindRecipes} />
       <Card>
         <h2 className="mb-3 text-lg font-semibold">Add ingredient</h2>
         <form onSubmit={add} className="flex flex-col gap-3">
@@ -142,14 +245,17 @@ function RecipeCard({ r, onPlan }) {
   )
 }
 
-function Suggestions({ token, notify }) {
+function Suggestions({ token, notify, autoRun, onAutoRunDone }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
-  async function go() {
+  const go = useCallback(async () => {
     setBusy(true)
     try { setData(await api('/recipes/suggestions', { method: 'POST', token })) }
     catch (err) { notify(err.message, 'error') } finally { setBusy(false) }
-  }
+  }, [token, notify])
+  // Coming from a photo scan: suggest straight away.
+  useEffect(() => { if (autoRun) { onAutoRunDone(); go() } }, [autoRun, onAutoRunDone, go])
+  const ready = data?.recipes.filter(r => r.missing.length === 0).length ?? 0
   async function plan(recipe_id, day) {
     try { await api('/meal-plan', { method: 'POST', token, body: { recipeId: recipe_id, day } }); notify(`Added to ${DAYS[day]}`) }
     catch (err) { notify(err.message, 'error') }
@@ -164,6 +270,11 @@ function Suggestions({ token, notify }) {
         <button className={primary} onClick={go} disabled={busy}>{busy ? 'Thinking…' : '✨ Suggest recipes'}</button>
       </Card>
       {data?.fallbackReason && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">⚠️ {data.fallbackReason}</div>}
+      {data && data.recipes.length > 0 && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          🍳 <b>{data.recipes.length}</b> recipe(s) for you: <b>{ready}</b> you can cook right now, <b>{data.recipes.length - ready}</b> need a few more items (see ✗).
+        </div>
+      )}
       {data && data.recipes.length === 0 && <p className="text-stone-500">No matching recipes. Try adding more ingredients.</p>}
       <div className="grid gap-4 md:grid-cols-3">{data?.recipes.map(r => <RecipeCard key={r.id} r={r} onPlan={plan} />)}</div>
     </div>
@@ -302,6 +413,9 @@ export default function App() {
   function onAuth(s) { localStorage.setItem('fc_session_v1', JSON.stringify(s)); setSession(s) }
   function logout() { localStorage.removeItem('fc_session_v1'); setSession(null); setTab('pantry'); setAlert(null); setSeen(null) }
 
+  const [autoSuggest, setAutoSuggest] = useState(false)
+  const stopAutoSuggest = useCallback(() => setAutoSuggest(false), [])
+
   if (!session) return <><AuthPage onAuth={onAuth} notify={notify} /><Toast toast={toast} /></>
 
   const tabs = [['pantry', '🧺 Pantry'], ['suggest', '✨ Recipes'], ['plan', '📅 Plan & list'], ...(session.role === 'admin' ? [['admin', '📊 Admin']] : [])]
@@ -326,8 +440,8 @@ export default function App() {
         </div>
       )}
       <main className="mx-auto max-w-6xl p-4 md:p-6">
-        {tab === 'pantry' && <Pantry {...props} />}
-        {tab === 'suggest' && <Suggestions {...props} />}
+        {tab === 'pantry' && <Pantry {...props} onFindRecipes={() => { setAutoSuggest(true); setTab('suggest') }} />}
+        {tab === 'suggest' && <Suggestions {...props} autoRun={autoSuggest} onAutoRunDone={stopAutoSuggest} />}
         {tab === 'plan' && <Plan {...props} />}
         {tab === 'admin' && <Admin {...props} />}
       </main>
