@@ -153,3 +153,34 @@ def test_greeting_page_and_unknown_route(c):
     r = c.get(f"{API}/greeting")
     assert r.status_code == 200 and "Group 17" in r.text
     assert c.get(f"{API}/nope").json()["error"]["code"] == "NOT_FOUND"
+
+
+# UC6 - photo scan (Gemini replaced by a fake)
+IMG = __import__("base64").b64encode(b"\xff\xd8\xff" + b"0" * 300).decode()
+
+
+def test_photo_scan_reads_ingredients(c, monkeypatch):
+    h = user_headers(c)
+    fake = json.dumps({"ingredients": [{"name": "eggs", "quantity": 6}, {"name": "Eggs", "quantity": 2},
+                                       {"name": "tomatoes", "quantity": 3}]})
+    monkeypatch.setattr(ai, "call_gemini_vision", lambda img, mime: fake)
+    r = c.post(f"{API}/ingredients/scan", json={"image": IMG, "mimeType": "image/jpeg"}, headers=h)
+    d = r.json()["data"]
+    assert r.status_code == 200 and d["usedAi"] is True
+    assert d["ingredients"] == [{"name": "Eggs", "quantity": 6.0}, {"name": "Tomatoes", "quantity": 3.0}]
+    # nothing is saved until the user confirms
+    assert c.get(f"{API}/ingredients", headers=h).json()["meta"]["total"] == 0
+
+
+def test_photo_scan_bad_output_falls_back_to_manual(c, monkeypatch):
+    h = user_headers(c)
+    monkeypatch.setattr(ai, "call_gemini_vision", lambda img, mime: "I see some food!")
+    d = c.post(f"{API}/ingredients/scan", json={"image": IMG, "mimeType": "image/png"}, headers=h).json()["data"]
+    assert d["usedAi"] is False and d["ingredients"] == [] and "by hand" in d["fallbackReason"]
+
+
+def test_photo_scan_validates_input(c):
+    h = user_headers(c)
+    assert c.post(f"{API}/ingredients/scan", json={"image": IMG, "mimeType": "image/gif"}, headers=h).status_code == 400
+    assert c.post(f"{API}/ingredients/scan", json={"image": "!" * 200, "mimeType": "image/jpeg"}, headers=h).status_code == 400
+    assert c.post(f"{API}/ingredients/scan", json={"image": IMG, "mimeType": "image/jpeg"}).status_code == 401
