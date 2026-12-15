@@ -1,4 +1,11 @@
+"""FridgeChef API v1.
 
+Grown from the Assignment 2 prototype: same /api/v1 paths, ingredient fields,
+response/error format and access rules, now with a real database, real login,
+AI recipe suggestions, meal planning, an admin area and monitoring.
+"""
+import base64
+import binascii
 import logging
 import re
 import time
@@ -15,11 +22,11 @@ from sqlalchemy.orm import Session
 
 from . import ai, monitoring
 from .auth import admin_user, create_token, current_user, hash_password, verify_password
-from .config import CORS_ORIGINS
+from .config import CORS_ORIGINS, MAX_IMAGE_MB
 from .db import Base, SessionLocal, engine, get_db
 from .errors import ApiError, failure, register_handlers, success
 from .models import Ingredient, MealPlanEntry, Recipe, RecipeIngredient, User
-from .schemas import BlockIn, LoginIn, PlanIn, RegisterIn
+from .schemas import BlockIn, LoginIn, PlanIn, RegisterIn, ScanIn
 from .seed import seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -190,6 +197,39 @@ def delete_ingredient(ingredient_id: str, user: User = Depends(current_user), db
     return success("Ingredient deleted successfully.", None)
 
 
+# ---------------- Scan ingredients from a photo with AI (UC6) ----------------
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+@app.post("/api/v1/ingredients/scan")
+def scan_ingredients(body: ScanIn, user: User = Depends(current_user)):
+    """Read the ingredients in a photo. Nothing is saved here: the user checks the list first."""
+    if body.mimeType not in ALLOWED_IMAGE_TYPES:
+        raise ApiError(400, "VALIDATION_ERROR", "Unsupported image type.",
+                       [{"field": "mimeType", "message": "Use a JPEG, PNG or WebP image."}])
+    try:
+        size = len(base64.b64decode(body.image, validate=True))
+    except (binascii.Error, ValueError):
+        raise ApiError(400, "VALIDATION_ERROR", "Invalid image data.",
+                       [{"field": "image", "message": "Image must be base64 encoded."}])
+    if size > MAX_IMAGE_MB * 1024 * 1024:
+        raise ApiError(400, "VALIDATION_ERROR", "Image is too large.",
+                       [{"field": "image", "message": f"Image must be at most {MAX_IMAGE_MB} MB."}])
+
+    result, latency, error = ai.scan(body.image, body.mimeType)
+    monitoring.record("ai_call")
+    monitoring.record("ai_latency_s", latency)
+    if result is None:
+        monitoring.record("ai_fallback")
+        log.warning("AI photo scan failed: %s", error)
+        return success("Could not read the photo.", {
+            "ingredients": [], "usedAi": False,
+            "fallbackReason": "We couldn't read this photo. Please add your ingredients by hand."})
+    items = [{"name": i.name, "quantity": i.quantity} for i in result.ingredients]
+    message = "Ingredients found in the photo." if items else "No food found in this photo."
+    return success(message, {"ingredients": items, "usedAi": True, "fallbackReason": None})
+
+
 # ---------------- Recipe suggestions with AI (UC3) ----------------
 def _have(db: Session, user: User) -> set[str]:
     return {i.name.lower() for i in db.query(Ingredient).filter_by(user_id=user.id).all()}
@@ -350,6 +390,7 @@ ROUTES = [
     ("POST", "/api/v1/ingredients", "Add an ingredient"),
     ("PUT", "/api/v1/ingredients/{id}", "Update an ingredient"),
     ("DELETE", "/api/v1/ingredients/{id}", "Remove an ingredient"),
+    ("POST", "/api/v1/ingredients/scan", "AI: read ingredients from a photo"),
     ("POST", "/api/v1/recipes/suggestions", "AI recipe suggestions from the pantry"),
     ("GET/POST/DELETE", "/api/v1/meal-plan", "Weekly meal plan"),
     ("GET", "/api/v1/shopping-list", "Missing ingredients for the plan"),
