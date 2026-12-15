@@ -1,9 +1,4 @@
-"""FridgeChef API v1.
 
-Grown from the Assignment 2 prototype: same /api/v1 paths, ingredient fields,
-response/error format and access rules, now with a real database, real login,
-AI recipe suggestions, meal planning, an admin area and monitoring.
-"""
 import logging
 import re
 import time
