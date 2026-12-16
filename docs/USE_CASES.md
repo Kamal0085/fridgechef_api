@@ -36,3 +36,10 @@ Every use case below is shown in the live demo.
 - **Main steps:** 1. Admin logs in and opens the Admin tab. 2. Sees users and blocks/unblocks one. 3. Sees live metrics with thresholds; a red banner appears when an alert fires.
 - **Error / alternative paths:** A normal user calling an admin endpoint → 403 (role checked on the server). Admin tries to block themselves → refused. A blocked user's existing token stops working immediately.
 - **Result:** Bad accounts are blocked; problems are seen and alerted.
+
+## UC6 – Add ingredients from a photo
+- **Actor:** User (AI service: Gemini)
+- **Goal:** Fill the pantry quickly without typing every item.
+- **Main steps:** 1. On the Pantry page the user clicks "Upload photo" and picks or takes a photo of the fridge or groceries. 2. The browser shrinks the photo and sends it to the backend (`POST /api/v1/ingredients/scan`). 3. The backend asks Gemini which ingredients it sees and checks the answer (valid JSON, schema, no duplicates). 4. The user sees the list, unticks or fixes wrong items and sets an expiry date. 5. "Add to pantry" saves the ticked items. 6. "See what I can cook" opens Recipes and suggests recipes straight away, showing how many can be cooked right now and how many need more items.
+- **Error / alternative paths:** Not an image, unsupported type or larger than 5 MB → 400 error. Gemini fails, times out (20 s) or returns an invalid answer → notice "We couldn't read this photo. Please add your ingredients by hand." (counted for the AI fallback-rate metric). No food in the photo → "No food found". An item already in the pantry → skipped with a message.
+- **Result:** Confirmed ingredients are in the pantry and the user sees recipes they can make.

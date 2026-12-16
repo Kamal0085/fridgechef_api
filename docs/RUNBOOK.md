@@ -10,7 +10,7 @@ The same alert is not repeated for 5 minutes (cooldown). Whoever sees it first t
 | Database up | system | < 1 (down) | Without the database nothing works. |
 | Failed logins | business | > 5 in 10 min | Looks like password guessing, not typos. |
 | Recipe suggestions served | business | < 1 in 24 h | Core feature unused or broken for a whole day. |
-| AI fallback rate | AI | > 30% over 10 min (min 3 calls) | Most users would be getting the basic fallback instead of AI. |
+| AI fallback rate (suggestions + photo scans) | AI | > 30% over 10 min (min 3 calls) | Most users would be getting the basic fallback instead of AI. |
 | AI average response time | AI | > 8 s over 10 min | Gemini Flash normally answers in 1–3 s. |
 
 ## AI fallback rate (the one shown live)
