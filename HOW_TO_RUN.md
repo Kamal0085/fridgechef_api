@@ -108,17 +108,19 @@ The database is a file (`backend/fridgechef.db`) created on first start. A new d
 3. Error path: add **Milk** with quantity **-1**. A red error appears (server validation).
 4. **✨ Recipes**, then **Suggest recipes**. Cards show a purple **✨ AI** tag, ✓ have / ✗ missing.
 5. Pick **Mon**, then **Add to meal plan**. Open **📅 Plan & list**: plan + shopping list.
+6. **Photo:** on **🧺 Pantry** click **Upload photo**, pick a photo of food. Check the list AI found,
+   untick anything wrong, click **Add to pantry**, then **🍳 See what I can cook**.
 
 **Admin (Window B)**
-6. **Users:** click **Block** next to kamal@test.com. In Window A click any tab:
+7. **Users:** click **Block** next to kamal@test.com. In Window A click any tab:
    "account is blocked". Click **Unblock**, then log in again in Window A.
 
 **Live alert (both windows)**
-7. Window B: **Simulate AI outage**.
-8. Window A: click **Suggest recipes** 3 times. Yellow notice = fallback to the recipe book.
-9. Window B: within ~15 s a **red 🚨 alert banner** appears
+8. Window B: **Simulate AI outage**.
+9. Window A: click **Suggest recipes** 3 times. Yellow notice = fallback to the recipe book.
+10. Window B: within ~15 s a **red 🚨 alert banner** appears
    (`AI fallback rate, Value: 100%, Threshold: > 30%`). Or click **Check alerts now**.
-10. Window B: **Stop AI outage**. Window A: Suggest again, ✨ AI recipes are back.
+11. Window B: **Stop AI outage**. Window A: Suggest again, ✨ AI recipes are back.
 
 Optional: open http://localhost:8000/api/v1/greeting (project page from Assignment 2).
 
@@ -140,7 +142,7 @@ python -m uvicorn app.main:app --port 8000
 
 In `backend` with `.venv` active:
 ```
-python -m pytest -q          # 10 tests, all should pass
+python -m pytest -q          # 13 tests, all should pass
 python -m eval.run_eval      # AI test on 20 pantries, about 3 min, writes eval/results.md
 ```
 

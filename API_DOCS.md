@@ -64,6 +64,15 @@ Unknown fields are rejected with `400 VALIDATION_ERROR`. `PUT` requires all thre
 | PUT | `/api/v1/ingredients/{id}` | `200`, updated ingredient | 400, 401, 403, 404, 409 |
 | DELETE | `/api/v1/ingredients/{id}` | `200`, `data: null` | 401, 403, 404 |
 
+## Scan ingredients from a photo (AI)
+
+### `POST /api/v1/ingredients/scan`
+Body: `{"image": "<base64 JPEG/PNG/WebP, no data: prefix>", "mimeType": "image/jpeg"}` (max 5 MB; the web app shrinks photos to 1280 px first).
+Nothing is saved: the client shows the list, the user confirms, then each item is added with `POST /api/v1/ingredients`.
+`200` → `data: {"ingredients": [{"name": "Eggs", "quantity": 6}], "usedAi": true, "fallbackReason": null}`.
+If Gemini fails, times out (20 s) or its answer fails the checks: `200` with `ingredients: []`, `usedAi: false` and a `fallbackReason` asking the user to add items by hand.
+Errors: `400 VALIDATION_ERROR` (wrong type, bad base64, too large), `401`.
+
 ## Recipe suggestions (AI)
 
 ### `POST /api/v1/recipes/suggestions`
