@@ -35,3 +35,18 @@ class AIRecipe(BaseModel):
 
 class AIResponse(BaseModel):
     recipes: list[AIRecipe] = Field(min_length=1, max_length=3)
+
+
+class ScanItem(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    quantity: float = Field(gt=0, le=100000)
+
+
+class ScanResponse(BaseModel):
+    ingredients: list[ScanItem] = Field(max_length=40)
+
+
+class ScanIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    image: str = Field(min_length=100)             # base64, no "data:" prefix
+    mimeType: str

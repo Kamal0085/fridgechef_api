@@ -11,8 +11,10 @@ JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "720"))
 
 # AI (kept on the server only, never sent to the frontend)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 AI_TIMEOUT_SECONDS = float(os.getenv("AI_TIMEOUT_SECONDS", "10"))
+AI_SCAN_TIMEOUT_SECONDS = float(os.getenv("AI_SCAN_TIMEOUT_SECONDS", "20"))  # photos take longer
+MAX_IMAGE_MB = 5
 
 # Monitoring / alerting
 MONITOR_INTERVAL_SECONDS = int(os.getenv("MONITOR_INTERVAL_SECONDS", "15"))
