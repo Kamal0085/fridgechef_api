@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 .env
 .pytest_cache/
+*.db
+node_modules/
+dist/
+.DS_Store
